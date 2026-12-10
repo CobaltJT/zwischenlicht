@@ -1,39 +1,55 @@
 # Zwischenlicht
 
-Ein isometrischer 2D-Stadtspiel-Prototyp in Godot 4. Du bist als Figur Teil eines
-Weilers, den du nach und nach gestaltest. Lebende und Untote sollen später mit
-unterschiedlichen Tagesrhythmen und Gewohnheiten zusammenleben.
+Ein 2D-Stadtspiel-Prototyp in Godot 4. Du bist als Figur Teil eines Weilers,
+den du nach und nach gestaltest. Mara lebt nach dem Rhythmus der Sonne.
+Der untote Bäcker Ivo backt dagegen nachts, weil er es schon immer so getan hat.
 
-## Aktueller Stand: Bauprototyp
+## Start
 
-Öffne `project.godot` in Godot und starte das Projekt mit F5. Getestet mit Godot 4.7.2, ohne .NET oder externe Assets.
+Öffne `project.godot` in Godot und drücke F5. Getestet mit Godot 4.7.2,
+ohne .NET und ohne externe Assets. In der frontalen ¾-Ansicht entsprechen
+die Pfeiltasten den Bildschirmrichtungen. Niedrige Wände lassen Räume einsehbar.
 
 | Eingabe | Aktion |
 | --- | --- |
-| WASD oder Pfeiltasten | Figur über das Raster bewegen |
-| 1 / 2 | Wohnstube / Backstube auswählen |
+| WASD oder Pfeile | Figur über das Raster bewegen |
+| 1 / 2 | Wohnstube (5 Holz) / Backstube (4 Holz) wählen |
 | R | Vorlage um 90 Grad drehen |
 | Linksklick | Vorlage auf freier Fläche bauen |
 | Rechtsklick oder Esc | Bauauswahl aufheben |
-| X | Karte für einen neuen Versuch zurücksetzen |
+| E über einem Raum mit Bett | Mara eine Wohnstube zuweisen |
+| F über einem Raum mit Ofen | Ivo für die nächste Nacht eine Backstube zuweisen |
+| G am Holzstapel links oben | 4 Holz sammeln; der Vorrat dort ist unbegrenzt |
+| Leertaste | Zur Nacht oder zum nächsten Morgen wechseln |
+| L | Anzeige des nächtlichen Lärmbereichs ein-/ausschalten |
+| X | Neustart |
 
-Es gibt absichtlich kein Baubudget. Ein Grundriss platziert Wände und Türen
-auf Zellkanten und Einrichtung auf Zellen. Geschlossene Bereiche mit einer
-Tür werden als Räume erkannt, und Möbel geben ihnen ihre Nutzung. Das Modell erlaubt mehrere Nutzungen
-im selben Raum. Die Iso-Ansicht und die
-Steuerung sind vom Rastermodell getrennt.
+## Erste Woche
 
-## Nächster Spieltest
+Mara wartet am Dorfweg auf ein Zuhause. Ivo kommt am zweiten Tag und
+benutzt nachts das vorhandene Backhaus, selbst wenn niemand Brot bestellt.
+Wer nah am benutzten Ofen schläft, kann sich gestört fühlen. Das Dorfjournal
+berichtet warum. Bei anhaltendem Lärm zieht Mara aus; später kannst du sie
+durch Zuweisung eines neuen Zuhauses zurückholen.
 
-Ein lebender Haushalt und ein untoter Bäcker ziehen zunächst zu festgelegten
-Zeitpunkten ein. Der Bäcker backt nachts aus Gewohnheit; wer nahe am Ofen
-schläft, kann sich gestört fühlen. Der Spieler bekommt verständliche Hinweise
-und kann frei umbauen. Sieben Tage sind ein Testfenster, kein Zeitlimit fürs
-spätere Spiel. Einzelne Wände, NPCs, Lärm und Ressourcen sind noch nicht spielbar.
+Du kannst Mara weiter weg unterbringen oder Ivo eine andere Backstube
+zuweisen. Es gibt keine vorgeschriebene Anordnung, und Holz lässt sich
+jederzeit nachholen. Nach sieben Tagen bekommst du eine Rückmeldung, kannst
+aber einfach weiterspielen.
+
+## Modell und nächster Ausbau
+
+Vorlagen platzieren Wände und Türen auf Zellkanten und Möbel auf Zellen.
+Möbel bestimmen die Nutzung eines erreichbaren Raums. Der Raum kann
+mehrere Nutzungen zugleich haben. Einzelne Wände sind noch nicht
+platzierbar. Der Tag-Nacht-Wechsel ist absichtlich manuell, damit sich
+dieselbe Situation gezielt und ohne Zeitdruck testen lässt. Die Zuzüge sind
+fest; gewichtete Zuwanderung folgt erst nach diesem Spieltest.
 
 ## Prüfungen
 
 ```sh
 godot --headless --path . --script res://tests/smoke.gd
+godot --headless --path . --script res://tests/week.gd
 godot --headless --path . --quit-after 3
 ```

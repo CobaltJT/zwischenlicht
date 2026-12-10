@@ -43,7 +43,7 @@ func _run() -> void:
 	root.add_child(scene)
 	current_scene = scene
 	for cell: Vector2i in [Vector2i.ZERO, Vector2i(7, 7), Vector2i(15, 14)]:
-		_check(scene.grid_cell(scene.project(Vector2(cell) + Vector2(0.5, 0.5))) == cell, "isometric picking round trips")
+		_check(scene.grid_cell(scene.project(Vector2(cell) + Vector2(0.5, 0.5))) == cell, "frontal picking round trips")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_2
 	key.pressed = true
@@ -58,12 +58,17 @@ func _run() -> void:
 	click.position = scene.project(Vector2(4.5, 3.5))
 	scene._unhandled_input(click)
 	_check(scene.grid.uses_at(Vector2i(4, 3)) == [Grid.OVEN], "building the oven blueprint derives baking")
-	key.physical_keycode = KEY_W
-	scene._unhandled_input(key)
-	_check(scene.player == Vector2i(7, 6), "main scene moves the player")
+	for direction: Array in [[KEY_UP, Vector2i.UP], [KEY_RIGHT, Vector2i.RIGHT], [KEY_DOWN, Vector2i.DOWN], [KEY_LEFT, Vector2i.LEFT]]:
+		var before: Vector2i = scene.player
+		var point: Vector2 = scene.project(Vector2(before))
+		key.physical_keycode = direction[0]
+		scene._unhandled_input(key)
+		var drift: Vector2 = scene.project(Vector2(scene.player)) - point
+		var expected: Vector2 = Vector2(direction[1])
+		_check(scene.player == before + direction[1] and drift.normalized() == expected, "arrow keys move directly in the screen direction")
 	key.physical_keycode = KEY_X
 	scene._unhandled_input(key)
-	_check(scene.player == Vector2i(7, 7) and scene.grid.rooms.is_empty(), "main scene resets")
+	_check(scene.player == Vector2i(7, 8) and scene.grid.rooms.size() == 1 and scene.life.day == 1, "main scene resets")
 	await process_frame
 	await process_frame
 	print("%d/%d checks passed." % [checks - failures, checks])

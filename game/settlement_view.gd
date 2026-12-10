@@ -1,25 +1,50 @@
 extends Node2D
-## Thin input and rendering layer for the model. Projection never changes grid coordinates.
+## Front-facing three-quarter art. Height is visual only, the world is a flat grid.
 
 const Grid = preload("res://game/settlement_grid.gd")
-const HALF_TILE := Vector2(30, 15)
-const MAP_ORIGIN := Vector2(560, 145)
-const CELL_NONE := Vector2i(-100, -100)
+const Life = preload("res://game/settlement_life.gd")
+const TILE := Vector2(46, 28)
+const MAP_ORIGIN := Vector2(30, 116)
+const PAPER := Color("#f4e3bf")
+const MINT := Color("#bde0cd")
 
-var grid = Grid.new(Vector2i(16, 15))
-var player := Vector2i(7, 7)
+var grid: Grid
+var life: Life
+var player := Vector2i(7, 8)
 var chosen := Grid.BED
 var rotation_steps := 0
-var status := "Wähle einen Grundriss und such dir einen Bauplatz."
+var show_noise := true
+var status := ""
+var resident_visual := Vector2(Life.GATE)
+var baker_visual := Vector2(Life.BAKER_REST)
+var actor_tween: Tween
+
+
+func _ready() -> void:
+	reset()
+
+
+func reset() -> void:
+	if actor_tween != null:
+		actor_tween.kill()
+	grid = Grid.new(Vector2i(16, 15))
+	life = Life.new(grid)
+	player = Vector2i(7, 8)
+	chosen = Grid.BED
+	rotation_steps = 0
+	resident_visual = Vector2(life.resident_cell)
+	baker_visual = Vector2(life.baker_cell)
+	status = "Wähle einen Bauplatz. Das verlassene Backhaus steht bereits."
+	queue_redraw()
 
 
 func project(point: Vector2) -> Vector2:
-	return MAP_ORIGIN + Vector2((point.x - point.y) * HALF_TILE.x, (point.x + point.y) * HALF_TILE.y)
+	return MAP_ORIGIN + point * TILE
 
 
 func grid_cell(point: Vector2) -> Vector2i:
-	var p := (point - MAP_ORIGIN) / HALF_TILE
-	return Vector2i(floori((p.x + p.y) * 0.5), floori((p.y - p.x) * 0.5))
+	var p := (point - MAP_ORIGIN) / TILE
+	return Vector2i(floori(p.x), floori(p.y))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -40,89 +65,156 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_S, KEY_DOWN: step = Vector2i.DOWN
 			KEY_A, KEY_LEFT: step = Vector2i.LEFT
 			KEY_D, KEY_RIGHT: step = Vector2i.RIGHT
-			KEY_1:
-				if not event.echo:
-					chosen = Grid.BED
-					status = "Wohnstube ausgewählt."
-			KEY_2:
-				if not event.echo:
-					chosen = Grid.OVEN
-					status = "Backstube ausgewählt."
-			KEY_R:
-				if not event.echo:
-					rotation_steps = (rotation_steps + 1) % 4
-			KEY_ESCAPE:
-				chosen = &""
-				status = "Baumodus beendet."
-			KEY_X:
-				if not event.echo:
-					grid = Grid.new(grid.size)
-					player = Vector2i(7, 7)
-					chosen = Grid.BED
-					rotation_steps = 0
-					status = "Karte zurückgesetzt."
-		if step != Vector2i.ZERO and grid.can_step(player, player + step):
-			player += step
-		queue_redraw()
+		if step != Vector2i.ZERO:
+			if grid.can_step(player, player + step):
+				player += step
+			queue_redraw()
+		elif not event.echo:
+			match event.physical_keycode:
+				KEY_1: chosen = Grid.BED
+				KEY_2: chosen = Grid.OVEN
+				KEY_R: rotation_steps = (rotation_steps + 1) % 4
+				KEY_ESCAPE: chosen = &""
+				KEY_X: reset()
+				KEY_SPACE: _advance()
+				KEY_G: life.collect(player)
+				KEY_E: life.set_home(grid_cell(get_local_mouse_position()))
+				KEY_F: life.set_workplace(grid_cell(get_local_mouse_position()))
+				KEY_L: show_noise = not show_noise
+			queue_redraw()
+
+
+func _advance() -> void:
+	var resident_start := life.resident_cell
+	var baker_start := life.baker_cell
+	life.advance()
+	if actor_tween != null:
+		actor_tween.kill()
+	resident_visual = Vector2(resident_start)
+	baker_visual = Vector2(baker_start)
+	actor_tween = create_tween().set_parallel(true)
+	actor_tween.tween_interval(0.01)
+	_animate_route("resident_visual", life.resident_route, life.resident_cell)
+	_animate_route("baker_visual", life.baker_route, life.baker_cell)
+	actor_tween.finished.connect(queue_redraw)
+	status = "Die Welt bleibt stehen, bis du wieder die Leertaste drückst."
+
+
+func _animate_route(property: StringName, route: Array[Vector2i], destination: Vector2i) -> void:
+	if route.size() <= 1:
+		set(property, Vector2(destination))
+		return
+	var delay := 0.0
+	for index in range(1, route.size()):
+		actor_tween.tween_method(_draw_actor_motion.bind(property), Vector2(route[index - 1]), Vector2(route[index]), 0.08).set_delay(delay)
+		delay += 0.08
+
+
+func _draw_actor_motion(value: Vector2, property: StringName) -> void:
+	set(property, value)
+	queue_redraw()
+
+
+func _placement_problem(plan: Dictionary) -> String:
+	for cell: Vector2i in plan.cells:
+		if cell in [Life.GATE, Life.BAKER_REST, Life.WOODPILE, Life.SQUARE]:
+			return "Dieser Platz bleibt für das Dorf frei."
+		if (life.resident_here and cell == life.resident_cell) or (life.baker_here and cell == life.baker_cell):
+			return "Dort steht gerade jemand."
+	var problem := grid.placement_problem(plan, player)
+	if not problem.is_empty():
+		return problem
+	return "Zu wenig Holz. Am Vorratsplatz bringt G mehr." if life.wood < life.cost(chosen) else ""
 
 
 func _build_at(cell: Vector2i) -> void:
 	var plan := Grid.blueprint(cell, chosen, rotation_steps)
-	var reason: String = grid.placement_problem(plan, player)
+	var reason := _placement_problem(plan)
 	if not reason.is_empty():
 		status = reason
 		return
 	if grid.place(plan, player):
-		status = "Gebaut. Die Nutzung ergibt sich aus der Einrichtung."
-
-
-func diamond(cell: Vector2i) -> PackedVector2Array:
-	var p := Vector2(cell)
-	return PackedVector2Array([project(p), project(p + Vector2.RIGHT), project(p + Vector2.ONE), project(p + Vector2.DOWN)])
+		life.wood -= life.cost(chosen)
+		status = "Wohnstube gebaut. Mit E über dem Raum weist du sie Mara zu." if chosen == Grid.BED else "Backstube gebaut. Mit F über dem Raum weist du sie Ivo zu."
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1120, 720), Color("#1c272a"))
+	if grid == null:
+		return
+	draw_rect(Rect2(0, 0, 1120, 720), Color("#1c272a") if not life.night else Color("#172233"))
 	var hovered := grid_cell(get_local_mouse_position())
 	var plan := Grid.blueprint(hovered, chosen, rotation_steps) if chosen != &"" and grid.contains(hovered) else {}
 	var preview_cells: Array = plan.get("cells", [])
-	var preview_ok: bool = not plan.is_empty() and grid.placement_problem(plan, player).is_empty()
+	var preview_ok: bool = not plan.is_empty() and _placement_problem(plan).is_empty()
 	for y in range(grid.size.y):
 		for x in range(grid.size.x):
 			var cell := Vector2i(x, y)
-			var points := diamond(cell)
-			var grass := Color("#567563") if (x + 2 * y) % 5 == 0 else Color("#51705e")
-			var fill := Color("#aa875c") if grid.foundations.has(cell) else grass
+			var ground := Rect2(project(Vector2(cell)), TILE)
+			var light := (x + 2 * y) % 5 == 0
+			var grass := Color("#648071") if light else Color("#587667")
+			var fill := Color("#ae8f64") if grid.foundations.has(cell) else grass
+			if life.night:
+				fill = fill.lerp(Color("#263454"), 0.46)
+			if show_noise and life.baked_tonight and life.noisy_at(cell):
+				fill = fill.lerp(Color("#d7916d"), 0.45)
 			if cell in preview_cells:
 				fill = Color("#84bd83") if preview_ok else Color("#c97c6d")
-			draw_colored_polygon(points, fill)
-			points.append(points[0])
-			draw_polyline(points, Color("#354c42"), 1.0, true)
+			draw_rect(ground, fill)
+			draw_rect(ground, Color("#354c42"), false, 1.0)
+
+	# Only the preview may extend past the footprint of an invalid edge placement.
+	for edge_key: Vector3i in plan.get("edges", {}):
+		if edge_key.x <= grid.size.x and edge_key.y <= grid.size.y:
+			_draw_edge(edge_key, plan.edges[edge_key], true)
+	var paintables: Array[Dictionary] = []
 	for key: Vector3i in grid.edges:
-		_draw_edge(key, grid.edges[key], false)
-	for key: Vector3i in plan.get("edges", {}):
-		_draw_edge(key, plan.edges[key], true)
+		paintables.append({"kind": &"edge", "key": key, "depth": float(key.y) + (0.8 if key.z == 1 else 0.0)})
 	for cell: Vector2i in grid.furniture:
-		_draw_furniture(cell, grid.furniture[cell])
-	var feet := project(Vector2(player) + Vector2(0.5, 0.5))
-	draw_circle(feet, 8, Color("#22313a"))
-	draw_line(feet - Vector2(0, 3), feet - Vector2(0, 18), Color("#498eaa"), 11, true)
-	draw_circle(feet - Vector2(0, 23), 6, Color("#ffe4ab"))
-	_draw_hud(hovered if grid.contains(hovered) else CELL_NONE)
+		paintables.append({"kind": &"furniture", "cell": cell, "depth": float(cell.y) + 0.45})
+	paintables.append({"kind": &"player", "pos": Vector2(player), "depth": player.y + 0.68})
+	if life.resident_here or (actor_tween != null and actor_tween.is_running() and resident_visual != Vector2(Life.GATE)):
+		paintables.append({"kind": &"resident", "pos": resident_visual, "depth": resident_visual.y + 0.66})
+	if life.baker_here:
+		paintables.append({"kind": &"baker", "pos": baker_visual, "depth": baker_visual.y + 0.67})
+	_draw_stash()
+	for marker: Array in [[Life.GATE, "Dorfweg"], [Life.SQUARE, "Dorfplatz"], [Life.BAKER_REST, "Alter Friedhof"]]:
+		var at := project(Vector2(marker[0])) + Vector2(2, 22)
+		draw_string(ThemeDB.fallback_font, at, marker[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, PAPER)
+	paintables.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.depth < b.depth)
+	for thing: Dictionary in paintables:
+		match thing.kind:
+			&"edge": _draw_edge(thing.key, grid.edges[thing.key], false)
+			&"furniture": _draw_furniture(thing.cell, grid.furniture[thing.cell])
+			&"player": _draw_person(thing.pos, Color("#56a8bf"), Color("#ffe4ab"), "")
+			&"resident": _draw_person(thing.pos, Color("#c47763"), Color("#f3c39f"), "Mara")
+			&"baker": _draw_person(thing.pos, Color("#695582"), Color("#c2d4b8"), "Ivo")
+	_draw_hud(hovered)
 
 
 func _draw_edge(key: Vector3i, kind: StringName, preview: bool) -> void:
 	var corner := Vector2(key.x, key.y)
 	var a := project(corner)
 	var b := project(corner + (Vector2.RIGHT if key.z == 0 else Vector2.DOWN))
+	var height := Vector2(0, -8 if kind == Grid.DOOR else -12)
+	var top := Color("#e7cda0") if not life.night else Color("#b4b1b1")
+	var face := Color("#997958") if not life.night else Color("#685c68")
+	if preview:
+		top = Color("#cde8c180")
+		face = Color("#657b614d")
 	if kind == Grid.DOOR:
-		var trim := Color("#e8bf7b") if not preview else Color("#e8bf7bc0")
-		draw_line(a, a.lerp(b, 0.24), trim, 4, true)
-		draw_line(a.lerp(b, 0.76), b, trim, 4, true)
+		_draw_wall_piece(a, a.lerp(b, 0.23), height, top, face)
+		_draw_wall_piece(a.lerp(b, 0.77), b, height, top, face)
+		draw_line(a.lerp(b, 0.23), a.lerp(b, 0.77), Color("#e8bf7b"), 2, true)
 	else:
-		var stroke := Color("#dfc59c") if not preview else Color("#cde8c180")
-		draw_line(a + Vector2(0, 2), b + Vector2(0, 2), Color("#554b3b"), 5, true)
-		draw_line(a, b, stroke, 4, true)
+		_draw_wall_piece(a, b, height, top, face)
+
+
+func _draw_wall_piece(a: Vector2, b: Vector2, height: Vector2, top: Color, face: Color) -> void:
+	if a.x != b.x:
+		draw_colored_polygon(PackedVector2Array([a, b, b + height, a + height]), face)
+	else:
+		draw_line(a, b, face, 6, true)
+	draw_line(a + height, b + height, top, 4, true)
 
 
 func _draw_furniture(cell: Vector2i, item: StringName) -> void:
@@ -131,26 +223,74 @@ func _draw_furniture(cell: Vector2i, item: StringName) -> void:
 		draw_rect(Rect2(center + Vector2(-13, -10), Vector2(26, 17)), Color("#583b3a"))
 		draw_rect(Rect2(center + Vector2(-11, -9), Vector2(22, 14)), Color("#b4656d"))
 		draw_rect(Rect2(center + Vector2(-9, -8), Vector2(7, 11)), Color("#f0dec9"))
+		if life.bed == cell:
+			draw_circle(center + Vector2(14, 7), 3, Color("#e9d39b"))
 	elif item == Grid.OVEN:
-		draw_circle(center + Vector2(0, -4), 13, Color("#60453f"))
-		draw_circle(center + Vector2(0, -7), 12, Color("#a56d54"))
+		var hot := cell == life.lit_oven
+		draw_circle(center + Vector2(0, -4), 12, Color("#60453f"))
+		draw_circle(center + Vector2(0, -7), 11, Color("#a56d54"))
 		draw_rect(Rect2(center + Vector2(-5, -4), Vector2(10, 7)), Color("#422d2a"))
-		draw_line(center + Vector2(-3, 1), center + Vector2(3, 1), Color("#ffb76e"), 2, true)
+		draw_line(center + Vector2(-3, 1), center + Vector2(3, 1), Color("#ffb76e") if hot else Color("#78574b"), 3, true)
+		if cell == life.oven:
+			draw_circle(center + Vector2(14, 7), 3, Color("#e9d39b"))
+
+
+func _draw_stash() -> void:
+	var center := project(Vector2(Life.WOODPILE) + Vector2(0.5, 0.5))
+	for row in range(3):
+		draw_line(center + Vector2(-13 + row * 2, -7 + row * 6), center + Vector2(12 - row * 2, -7 + row * 6), Color("#b38a62"), 5, true)
+		draw_circle(center + Vector2(12 - row * 2, -7 + row * 6), 2.8, Color("#e2c197"))
+
+
+func _draw_person(cell: Vector2, coat: Color, skin: Color, label: String) -> void:
+	var feet := project(cell + Vector2(0.5, 0.7))
+	draw_circle(feet, 8, Color("#243039"))
+	draw_line(feet - Vector2(0, 2), feet - Vector2(0, 13), coat, 10, true)
+	draw_circle(feet - Vector2(0, 18), 6, skin)
+	if not label.is_empty():
+		draw_string(ThemeDB.fallback_font, feet + Vector2(-12, -29), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, PAPER)
 
 
 func _draw_hud(hovered: Vector2i) -> void:
 	var font := ThemeDB.fallback_font
-	var paper := Color("#f4e3bf")
-	draw_string(font, Vector2(32, 54), "Zwischenlicht", HORIZONTAL_ALIGNMENT_LEFT, -1, 38, paper)
-	draw_string(font, Vector2(33, 82), "BAUPROTOTYP  /  FREIES PLATZIEREN", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#a5c9b9"))
-	draw_rect(Rect2(0, 603, 1120, 117), Color("#263638"))
-	var chosen_name := "Wohnstube" if chosen == Grid.BED else "Backstube" if chosen == Grid.OVEN else "kein Grundriss"
+	draw_string(font, Vector2(30, 51), "Zwischenlicht", HORIZONTAL_ALIGNMENT_LEFT, -1, 38, PAPER)
+	var phase := "NACHT" if life.night else "TAG"
+	draw_string(font, Vector2(31, 83), "%s %d     |     HOLZ %d     |     BROTE %d" % [phase, life.day, life.wood, life.bread], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, MINT)
+	draw_rect(Rect2(789, 115, 301, 422), Color("#263638"))
+	draw_string(font, Vector2(807, 147), "Aus dem Dorf", HORIZONTAL_ALIGNMENT_LEFT, -1, 23, PAPER)
+	var y := 178.0
+	for index in range(life.events.size() - 1, -1, -1):
+		var message: String = life.events[index]
+		for line: String in _wrap(message, 263.0, 15):
+			if y > 510.0:
+				break
+			draw_string(font, Vector2(807, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER if index == life.events.size() - 1 else MINT)
+			y += 20.0
+		y += 13.0
+	if not life.first_week.is_empty():
+		draw_string(font, Vector2(30, 566), life.first_week, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PAPER)
+	draw_rect(Rect2(0, 580, 1120, 140), Color("#263638"))
+	var choice := "Wohnstube (5 Holz)" if chosen == Grid.BED else "Backstube (4 Holz)" if chosen == Grid.OVEN else "kein Grundriss"
 	var names: PackedStringArray = []
-	for usage: StringName in grid.uses_at(hovered):
-		names.append("Schlafen" if usage == Grid.BED else "Backen")
-	var hovered_name := "draußen"
-	if grid.room_index.has(hovered):
-		hovered_name = "leer" if names.is_empty() else " + ".join(names)
-	draw_string(font, Vector2(32, 633), "Auswahl: %s    |    Räume: %d    |    Nutzung unter Maus: %s" % [chosen_name, grid.rooms.size(), hovered_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, paper)
-	draw_string(font, Vector2(32, 660), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#c1dacc"))
-	draw_string(font, Vector2(32, 692), "WASD / Pfeile: Gehen    1 / 2: Grundriss    R: Drehen    Linksklick: Bauen    Rechtsklick: Abwählen    X: Neustart", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#a5c9b9"))
+	for use: StringName in grid.uses_at(hovered):
+		names.append("Schlafen" if use == Grid.BED else "Backen")
+	var hovered_name := ("leer" if names.is_empty() else " + ".join(names)) if grid.room_index.has(hovered) else "draußen"
+	draw_string(font, Vector2(30, 609), "Auswahl: %s    |    Räume: %d    |    Nutzung unter Maus: %s" % [choice, grid.rooms.size(), hovered_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PAPER)
+	draw_string(font, Vector2(30, 635), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
+	draw_string(font, Vector2(30, 665), "WASD / Pfeile: Gehen    1 / 2: Grundriss    R: Drehen    Linksklick: Bauen    Rechtsklick: Abwählen", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER)
+	draw_string(font, Vector2(30, 694), "G: Holz sammeln    E: Wohnung zuweisen    F: Backstube zuweisen    Leertaste: Tageszeit    L: Lärmkarte    X: Neustart", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
+
+
+func _wrap(message: String, width: float, font_size: int) -> Array[String]:
+	var lines: Array[String] = []
+	var line := ""
+	for word: String in message.split(" "):
+		var next := word if line.is_empty() else line + " " + word
+		if ThemeDB.fallback_font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width and not line.is_empty():
+			lines.append(line)
+			line = word
+		else:
+			line = next
+	if not line.is_empty():
+		lines.append(line)
+	return lines
