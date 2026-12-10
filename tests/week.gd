@@ -79,6 +79,7 @@ func _run() -> void:
 	await create_timer(0.1).timeout
 	_check(scene.life.day == 2 and scene.life.baker_here, "scene brings in Ivo on the next day")
 	_test_connected_doors(scene)
+	_test_free_building(scene)
 	print("%d/%d week checks passed." % [checks - failures, checks])
 	quit(1 if failures else 0)
 
@@ -113,6 +114,62 @@ func _test_connected_doors(scene: Node2D) -> void:
 	_next_day(scene.life)
 	scene.life.advance()
 	_check(scene.life.baked_tonight and scene.life.bread == 1, "Ivo bakes in the normal adjacent layout")
+
+
+func _test_free_building(scene: Node2D) -> void:
+	scene.reset()
+	scene.life.wood = 24
+	var room := Vector2i(3, 5)
+	var north := Vector3i(3, 5, 0)
+	var south := Vector3i(3, 6, 0)
+	# Hand-built 2x1 room with an outside-facing door on the first cell.
+	for x in [3, 4]:
+		_edge_input(scene, KEY_3, Vector3i(x, 5, 0))
+		_edge_input(scene, KEY_3, Vector3i(x, 6, 0))
+	_edge_input(scene, KEY_3, Vector3i(3, 5, 1))
+	_edge_input(scene, KEY_3, Vector3i(5, 5, 1))
+	_check(not scene.grid.room_index.has(room), "a completely walled area without a door is not a room")
+	_check(scene.life.wood == 18, "six edges cost six wood")
+	_edge_input(scene, KEY_4, south)
+	_check(scene.grid.room_index.has(room) and scene.grid.uses_at(room).is_empty(), "a door turns the custom floor into an empty room")
+	_check(scene.grid.can_step(room + Vector2i.DOWN, room), "a hand-placed door is traversable")
+	_edge_input(scene, KEY_4, south)
+	_check(scene.life.wood == 17, "clicking the same edge again does not charge wood")
+	_build_input(scene, KEY_5, scene.project(Vector2(room) + Vector2(0.5, 0.5)))
+	_build_input(scene, KEY_6, scene.project(Vector2(room + Vector2i.RIGHT) + Vector2(0.5, 0.5)))
+	_check(scene.grid.uses_at(room).has(Grid.BED) and scene.grid.uses_at(room).has(Grid.OVEN), "hand-placed objects make one room usable for sleeping and baking")
+	_check(scene.life.wood == 12 and scene.life.set_home(room), "Mara can use the custom room")
+	_check(scene.life.set_workplace(room + Vector2i.RIGHT), "Ivo can use its oven too")
+	_edge_input(scene, KEY_7, north)
+	_check(not scene.grid.room_index.has(room) and scene.grid.furniture.has(room), "opening a wall removes the room without deleting its furniture")
+	_check("Ofen" in scene.status, "making the assigned oven invalid warns the player")
+	_edge_input(scene, KEY_3, north)
+	_check(scene.grid.uses_at(room).has(Grid.BED), "restoring the wall restores room use")
+	_build_input(scene, KEY_8, scene.project(Vector2(room) + Vector2(0.5, 0.5)))
+	_check(scene.grid.uses_at(room) == [Grid.OVEN], "removing the bed leaves the room and the oven")
+	scene.life.advance()
+	_check(scene.life.sleeping_cell == Life.NONE and "kein benutzbares Bett" in scene.life.events[-1], "the old assignment doesn't let Mara sleep in a removed bed")
+	_check(not scene.grid.set_edge(Vector3i(-1, 0, 0), Grid.WALL), "invalid edge coordinates are rejected")
+	scene.life.wood = 0
+	_edge_input(scene, KEY_3, Vector3i(4, 8, 0))
+	_check(not scene.grid.edges.has(Vector3i(4, 8, 0)) and "Zu wenig" in scene.status, "an unaffordable wall does not change the layout")
+
+
+func _edge_input(scene: Node2D, keycode: Key, edge: Vector3i) -> void:
+	var click: Vector2 = scene.project(Vector2(edge.x, edge.y)) + (Vector2(12, 1) if edge.z == 0 else Vector2(1, 12))
+	_build_input(scene, keycode, click)
+
+
+func _build_input(scene: Node2D, keycode: Key, position: Vector2) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = keycode
+	key.pressed = true
+	scene._unhandled_input(key)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = position
+	scene._unhandled_input(click)
 
 
 func _next_day(village: Life) -> void:

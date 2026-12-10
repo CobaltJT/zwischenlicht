@@ -7,11 +7,16 @@ const TILE := Vector2(46, 28)
 const MAP_ORIGIN := Vector2(30, 116)
 const PAPER := Color("#f4e3bf")
 const MINT := Color("#bde0cd")
+const ERASE_EDGE: StringName = &"erase_edge"
+const ERASE_FURNITURE: StringName = &"erase_furniture"
+const EDIT_COSTS := {Grid.WALL: 1, Grid.DOOR: 1, Grid.BED: 2, Grid.OVEN: 3}
+const EDIT_NAMES := {Grid.WALL: "Wand", Grid.DOOR: "Tür", Grid.BED: "Bett", Grid.OVEN: "Ofen", ERASE_EDGE: "Wand/Tür entfernen", ERASE_FURNITURE: "Möbel entfernen"}
 
 var grid: Grid
 var life: Life
 var player := Vector2i(7, 8)
 var chosen := Grid.BED
+var edit_tool: StringName = &""
 var rotation_steps := 0
 var show_noise := true
 var status := ""
@@ -31,6 +36,7 @@ func reset() -> void:
 	life = Life.new(grid)
 	player = Vector2i(7, 8)
 	chosen = Grid.BED
+	edit_tool = &""
 	rotation_steps = 0
 	resident_visual = Vector2(life.resident_cell)
 	baker_visual = Vector2(life.baker_cell)
@@ -51,12 +57,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and chosen != &"":
+		if event.button_index == MOUSE_BUTTON_LEFT:
 			var local_click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-			_build_at(grid_cell(local_click))
+			if edit_tool != &"":
+				_apply_editor(local_click)
+			elif chosen != &"":
+				_build_at(grid_cell(local_click))
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			chosen = &""
-			status = "Baumodus beendet."
+			_cancel_build()
 		queue_redraw()
 	elif event is InputEventKey and event.pressed:
 		var step := Vector2i.ZERO
@@ -71,10 +79,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			queue_redraw()
 		elif not event.echo:
 			match event.physical_keycode:
-				KEY_1: chosen = Grid.BED
-				KEY_2: chosen = Grid.OVEN
+				KEY_1:
+					chosen = Grid.BED
+					edit_tool = &""
+				KEY_2:
+					chosen = Grid.OVEN
+					edit_tool = &""
+				KEY_3: _select_editor(Grid.WALL)
+				KEY_4: _select_editor(Grid.DOOR)
+				KEY_5: _select_editor(Grid.BED)
+				KEY_6: _select_editor(Grid.OVEN)
+				KEY_7: _select_editor(ERASE_EDGE)
+				KEY_8: _select_editor(ERASE_FURNITURE)
 				KEY_R: rotation_steps = (rotation_steps + 1) % 4
-				KEY_ESCAPE: chosen = &""
+				KEY_ESCAPE: _cancel_build()
 				KEY_X: reset()
 				KEY_SPACE: _advance()
 				KEY_G: life.collect(player)
@@ -82,6 +100,88 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_F: life.set_workplace(grid_cell(get_local_mouse_position()))
 				KEY_L: show_noise = not show_noise
 			queue_redraw()
+
+
+func _cancel_build() -> void:
+	chosen = &""
+	edit_tool = &""
+	status = "Baumodus beendet."
+
+
+func _select_editor(tool: StringName) -> void:
+	chosen = &""
+	edit_tool = tool
+	status = "Klick auf die nächste Zellkante." if _edge_tool() else "Klick auf eine Zelle."
+
+
+func _edge_tool() -> bool:
+	return edit_tool in [Grid.WALL, Grid.DOOR, ERASE_EDGE]
+
+
+func nearest_edge(point: Vector2) -> Vector3i:
+	var cell := grid_cell(point)
+	var offset := point - project(Vector2(cell))
+	var keys := [Vector3i(cell.x, cell.y, 0), Vector3i(cell.x + 1, cell.y, 1),
+		Vector3i(cell.x, cell.y + 1, 0), Vector3i(cell.x, cell.y, 1)]
+	var distances := [offset.y, TILE.x - offset.x, TILE.y - offset.y, offset.x]
+	var nearest := 0
+	for i in range(1, keys.size()):
+		if distances[i] < distances[nearest]:
+			nearest = i
+	return keys[nearest]
+
+
+func _edit_problem(point: Vector2) -> String:
+	var cell := grid_cell(point)
+	if not grid.contains(cell):
+		return "Außerhalb der Karte."
+	if _edge_tool():
+		var old: StringName = grid.edges.get(nearest_edge(point), &"")
+		var next_kind := &"" if edit_tool == ERASE_EDGE else edit_tool
+		if old == next_kind:
+			return "Diese Kante ist schon so."
+	else:
+		var old: StringName = grid.furniture.get(cell, &"")
+		if edit_tool == ERASE_FURNITURE and old == &"":
+			return "Hier steht kein Möbel."
+		if edit_tool != ERASE_FURNITURE:
+			if old != &"":
+				return "Hier steht schon ein Möbel. Mit 8 kannst du es entfernen."
+			if cell in [Life.GATE, Life.BAKER_REST, Life.WOODPILE, Life.SQUARE]:
+				return "Dieser Platz bleibt für das Dorf frei."
+	if life.wood < int(EDIT_COSTS.get(edit_tool, 0)):
+		return "Zu wenig Holz. Am Vorratsplatz bringt G mehr."
+	return ""
+
+
+func _apply_editor(point: Vector2) -> void:
+	var reason := _edit_problem(point)
+	if not reason.is_empty():
+		status = reason
+		return
+	var before := life.oven_reachable_from_rest()
+	var cell := grid_cell(point)
+	var changed := false
+	if _edge_tool():
+		changed = grid.set_edge(nearest_edge(point), &"" if edit_tool == ERASE_EDGE else edit_tool)
+	else:
+		changed = grid.set_furniture(cell, &"" if edit_tool == ERASE_FURNITURE else edit_tool)
+	if not changed:
+		return
+	life.wood -= int(EDIT_COSTS.get(edit_tool, 0))
+	status = "Gebaut. Umschlossene Räume brauchen eine Tür und bekommen ihre Nutzung durch Möbel."
+	if edit_tool in [ERASE_EDGE, ERASE_FURNITURE]:
+		status = "Entfernt. Die Raumnutzung wurde neu berechnet."
+	_warn_oven_access(before)
+
+
+func _warn_oven_access(had_access: bool) -> void:
+	if had_access and not life.oven_reachable_from_rest():
+		status = "Achtung: Der zugewiesene Ofen ist vom Friedhof aus nicht mehr erreichbar oder nutzbar."
+		# Keep the familiar path warning explicit for an intact but disconnected room.
+		if life.item_in_room(life.oven, Grid.OVEN) == life.oven:
+			status = "Achtung: Der Weg vom Friedhof zum zugewiesenen Ofen ist jetzt versperrt."
+		life.tell(status)
 
 
 func _advance() -> void:
@@ -137,9 +237,7 @@ func _build_at(cell: Vector2i) -> void:
 	if grid.place(plan, player):
 		life.wood -= life.cost(chosen)
 		status = "Wohnstube gebaut. Mit E über dem Raum weist du sie Mara zu." if chosen == Grid.BED else "Backstube gebaut. Mit F über dem Raum weist du sie Ivo zu."
-		if had_oven_access and not life.oven_reachable_from_rest():
-			status = "Gebaut. Der Weg vom Friedhof zum zugewiesenen Ofen ist jetzt versperrt."
-			life.tell(status)
+		_warn_oven_access(had_oven_access)
 
 
 func _draw() -> void:
@@ -156,7 +254,7 @@ func _draw() -> void:
 			var ground := Rect2(project(Vector2(cell)), TILE)
 			var light := (x + 2 * y) % 5 == 0
 			var grass := Color("#648071") if light else Color("#587667")
-			var fill := Color("#ae8f64") if grid.foundations.has(cell) else grass
+			var fill := Color("#ae8f64") if grid.room_index.has(cell) or grid.foundations.has(cell) else grass
 			if life.night:
 				fill = fill.lerp(Color("#263454"), 0.46)
 			if show_noise and life.baked_tonight and life.noisy_at(cell):
@@ -192,6 +290,15 @@ func _draw() -> void:
 			&"player": _draw_person(thing.pos, Color("#56a8bf"), Color("#ffe4ab"), "")
 			&"resident": _draw_person(thing.pos, Color("#c47763"), Color("#f3c39f"), "Mara")
 			&"baker": _draw_person(thing.pos, Color("#695582"), Color("#c2d4b8"), "Ivo")
+	if edit_tool != &"" and grid.contains(hovered):
+		var pointer := get_local_mouse_position()
+		var color := Color("#e0d68b") if _edit_problem(pointer).is_empty() else Color("#dc8e7c")
+		if _edge_tool():
+			var key := nearest_edge(pointer)
+			var corner := Vector2(key.x, key.y)
+			draw_line(project(corner), project(corner + (Vector2.RIGHT if key.z == 0 else Vector2.DOWN)), color, 4, true)
+		else:
+			draw_rect(Rect2(project(Vector2(hovered)) + Vector2.ONE, TILE - 2 * Vector2.ONE), color, false, 3)
 	_draw_hud(hovered)
 
 
@@ -275,14 +382,20 @@ func _draw_hud(hovered: Vector2i) -> void:
 		draw_string(font, Vector2(30, 566), life.first_week, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, PAPER)
 	draw_rect(Rect2(0, 580, 1120, 140), Color("#263638"))
 	var choice := "Wohnstube (5 Holz)" if chosen == Grid.BED else "Backstube (4 Holz)" if chosen == Grid.OVEN else "kein Grundriss"
+	if edit_tool != &"":
+		choice = EDIT_NAMES[edit_tool]
+		var cost := int(EDIT_COSTS.get(edit_tool, 0))
+		if cost > 0:
+			choice += " (%d Holz)" % cost
 	var names: PackedStringArray = []
 	for use: StringName in grid.uses_at(hovered):
 		names.append("Schlafen" if use == Grid.BED else "Backen")
 	var hovered_name := ("leer" if names.is_empty() else " + ".join(names)) if grid.room_index.has(hovered) else "draußen"
 	draw_string(font, Vector2(30, 609), "Auswahl: %s    |    Räume: %d    |    Nutzung unter Maus: %s" % [choice, grid.rooms.size(), hovered_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PAPER)
 	draw_string(font, Vector2(30, 635), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
-	draw_string(font, Vector2(30, 665), "WASD / Pfeile: Gehen    1 / 2: Grundriss    R: Drehen    Linksklick: Bauen    Rechtsklick: Abwählen", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PAPER)
-	draw_string(font, Vector2(30, 694), "G: Holz sammeln    E: Wohnung zuweisen    F: Backstube zuweisen    Leertaste: Tageszeit    L: Lärmkarte    X: Neustart", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
+	draw_string(font, Vector2(30, 657), "Pfeile / WASD: Gehen    1 / 2: Vorlagen    R: Drehen    Linksklick: Bauen    Rechtsklick: Abwählen", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
+	draw_string(font, Vector2(30, 680), "3: Wand    4: Tür    5: Bett    6: Ofen    7: Kante entfernen    8: Möbel entfernen", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
+	draw_string(font, Vector2(30, 703), "G: Holz sammeln    E: Wohnung zuweisen    F: Backstube zuweisen    Leertaste: Tageszeit    L: Lärmkarte    X: Neustart", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)
 
 
 func _wrap(message: String, width: float, font_size: int) -> Array[String]:

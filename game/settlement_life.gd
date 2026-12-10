@@ -124,12 +124,16 @@ func _nightfall() -> void:
 				baked_tonight = true
 				bread += 1
 				oven_report = "Ivo knetet Teig, wie jede Nacht zu Lebzeiten."
+	var sleep_report := ""
 	if resident_here and bed != NONE:
-		resident_route = path(resident_cell, bed)
-		if not resident_route.is_empty():
+		if item_in_room(bed, Grid.BED) == bed:
+			resident_route = path(resident_cell, bed)
+		if resident_route.is_empty():
+			sleep_report = " Mara erreicht kein benutzbares Bett. Mit E kannst du ihr einen Schlafplatz zuweisen."
+		else:
 			resident_cell = bed
 			sleeping_cell = bed
-	tell("Nacht %d. %s" % [day, oven_report])
+	tell("Nacht %d. %s%s" % [day, oven_report, sleep_report])
 
 
 func _dawn() -> void:

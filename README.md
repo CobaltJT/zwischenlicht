@@ -15,6 +15,9 @@ die Pfeiltasten den Bildschirmrichtungen. Niedrige Wände lassen Räume einsehba
 | WASD oder Pfeile | Figur über das Raster bewegen |
 | 1 / 2 | Wohnstube (5 Holz) / Backstube (4 Holz) wählen |
 | R | Vorlage um 90 Grad drehen |
+| 3 / 4 | Wand / Tür wählen, dann eine Zellkante anklicken |
+| 5 / 6 | Bett / Ofen wählen, dann eine Zelle anklicken |
+| 7 / 8 | Kante / Möbel entfernen |
 | Linksklick | Vorlage auf freier Fläche bauen |
 | Rechtsklick oder Esc | Bauauswahl aufheben |
 | E über einem Raum mit Bett | Mara eine Wohnstube zuweisen |
@@ -41,10 +44,14 @@ aber einfach weiterspielen.
 
 Vorlagen platzieren Wände und Türen auf Zellkanten und Möbel auf Zellen.
 Möbel bestimmen die Nutzung eines erreichbaren Raums. Der Raum kann
-mehrere Nutzungen zugleich haben. Einzelne Wände sind noch nicht
-platzierbar. Der Tag-Nacht-Wechsel ist absichtlich manuell, damit sich
+mehrere Nutzungen zugleich haben. Alles aus einer Vorlage kann einzeln
+verändert werden. Eine Kante oder ein Möbel lässt sich kostenlos entfernen;
+neue Bauteile kosten Holz. Der Tag-Nacht-Wechsel ist absichtlich manuell, damit sich
 dieselbe Situation gezielt und ohne Zeitdruck testen lässt. Die Zuzüge sind
 fest; gewichtete Zuwanderung folgt erst nach diesem Spieltest.
+
+Der [Grundumfang und die nächsten Etappen](docs/grundumfang.md) beschreiben,
+welche Fragen der Prototyp noch beantworten soll.
 
 ## Prüfungen
 

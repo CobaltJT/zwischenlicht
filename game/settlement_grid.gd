@@ -74,8 +74,14 @@ func placement_problem(plan: Dictionary, player: Vector2i) -> String:
 			return "Außerhalb der Karte"
 		if cell == player:
 			return "Hier stehst du"
-		if foundations.has(cell) or furniture.has(cell):
+		if foundations.has(cell) or furniture.has(cell) or room_index.has(cell):
 			return "Fläche ist bereits bebaut"
+	# A template may meet another wall at its perimeter, but may not stamp over an interior divider.
+	for cell: Vector2i in plan.cells:
+		for direction: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			var neighbor := cell + direction
+			if neighbor in plan.cells and edge(cell, neighbor) != &"":
+				return "Dort stehen bereits Wände oder Türen"
 	return ""
 
 
@@ -89,6 +95,36 @@ func place(plan: Dictionary, player: Vector2i) -> bool:
 		if edges.get(key, &"") != DOOR:
 			edges[key] = plan.edges[key]
 	furniture.merge(plan.furniture)
+	rebuild_rooms()
+	return true
+
+
+func contains_edge(key: Vector3i) -> bool:
+	if key.z == 0:
+		return key.x >= 0 and key.x < size.x and key.y >= 0 and key.y <= size.y
+	if key.z == 1:
+		return key.x >= 0 and key.x <= size.x and key.y >= 0 and key.y < size.y
+	return false
+
+
+func set_edge(key: Vector3i, kind: StringName) -> bool:
+	if not contains_edge(key) or not kind in [&"", WALL, DOOR] or edges.get(key, &"") == kind:
+		return false
+	if kind == &"":
+		edges.erase(key)
+	else:
+		edges[key] = kind
+	rebuild_rooms()
+	return true
+
+
+func set_furniture(cell: Vector2i, kind: StringName) -> bool:
+	if not contains(cell) or not kind in [&"", BED, OVEN] or furniture.get(cell, &"") == kind:
+		return false
+	if kind == &"":
+		furniture.erase(cell)
+	else:
+		furniture[cell] = kind
 	rebuild_rooms()
 	return true
 
