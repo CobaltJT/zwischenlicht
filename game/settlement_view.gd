@@ -133,9 +133,13 @@ func _build_at(cell: Vector2i) -> void:
 	if not reason.is_empty():
 		status = reason
 		return
+	var had_oven_access := life.oven_reachable_from_rest()
 	if grid.place(plan, player):
 		life.wood -= life.cost(chosen)
 		status = "Wohnstube gebaut. Mit E über dem Raum weist du sie Mara zu." if chosen == Grid.BED else "Backstube gebaut. Mit F über dem Raum weist du sie Ivo zu."
+		if had_oven_access and not life.oven_reachable_from_rest():
+			status = "Gebaut. Der Weg vom Friedhof zum zugewiesenen Ofen ist jetzt versperrt."
+			life.tell(status)
 
 
 func _draw() -> void:

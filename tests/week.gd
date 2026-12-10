@@ -78,8 +78,41 @@ func _run() -> void:
 	scene._unhandled_input(key)
 	await create_timer(0.1).timeout
 	_check(scene.life.day == 2 and scene.life.baker_here, "scene brings in Ivo on the next day")
+	_test_connected_doors(scene)
 	print("%d/%d week checks passed." % [checks - failures, checks])
 	quit(1 if failures else 0)
+
+
+func _test_connected_doors(scene: Node2D) -> void:
+	scene.reset()
+	scene.player = Vector2i(5, 8)
+	var footprint := Vector2i(7, 7)
+	var common_door := Grid.edge_key(Vector2i(8, 6), Vector2i(8, 7))
+	scene.rotation_steps = 2
+	scene._build_at(footprint)
+	_check(scene.grid.foundations.has(footprint) and scene.life.wood == 7, "door-to-door build stays legal and pays the normal cost")
+	_check(scene.grid.edges[common_door] == Grid.DOOR and scene.grid.rooms.size() == 2, "both indoor rooms share the original door")
+	_check(scene.life.path(Life.BAKER_REST, Life.STARTER_OVEN).is_empty(), "both shared-door rooms have no path from outside")
+	_check(not scene.life.set_home(Vector2i(8, 8)), "Mara cannot reach the bed from the road")
+	_check("versperrt" in scene.status, "a legal build explicitly warns that Ivo's oven route was cut")
+	_next_day(scene.life)
+	scene.life.advance()
+	_check(not scene.life.baked_tonight and "keinen Weg" in scene.life.events[-1], "the night journal explains the blocked route rather than merely reporting silence")
+	scene.life.advance()
+	scene.chosen = Grid.OVEN
+	scene.rotation_steps = 0
+	scene._build_at(Vector2i(11, 8))
+	_check(scene.life.set_workplace(Vector2i(12, 8)), "a different reachable oven can be assigned")
+	scene.life.advance()
+	_check(scene.life.baked_tonight and scene.life.bread == 1, "Ivo resumes his ritual the following night")
+
+	scene.reset()
+	scene.player = Vector2i(5, 8)
+	scene._build_at(footprint)
+	_check(not scene.life.path(Life.BAKER_REST, Life.STARTER_OVEN).is_empty() and not "versperrt" in scene.status, "the same footprint with an exterior door still works and does not warn")
+	_next_day(scene.life)
+	scene.life.advance()
+	_check(scene.life.baked_tonight and scene.life.bread == 1, "Ivo bakes in the normal adjacent layout")
 
 
 func _next_day(village: Life) -> void:

@@ -81,6 +81,10 @@ func set_workplace(cell: Vector2i) -> bool:
 	return true
 
 
+func oven_reachable_from_rest() -> bool:
+	return oven != NONE and item_in_room(oven, Grid.OVEN) == oven and not path(BAKER_REST, oven).is_empty()
+
+
 func item_in_room(cell: Vector2i, kind: StringName) -> Vector2i:
 	if not grid.room_index.has(cell):
 		return NONE
@@ -106,19 +110,26 @@ func _nightfall() -> void:
 	baked_tonight = false
 	lit_oven = NONE
 	sleeping_cell = NONE
-	if baker_here and item_in_room(oven, Grid.OVEN) == oven:
-		baker_route = path(baker_cell, oven)
-		if not baker_route.is_empty():
-			baker_cell = oven
-			lit_oven = oven
-			baked_tonight = true
-			bread += 1
+	var oven_report := "Der Ofen bleibt still."
+	if baker_here:
+		if oven == NONE or item_in_room(oven, Grid.OVEN) != oven:
+			oven_report = "Ivo hat keinen Ofen in einem Raum mit Tür. Mit F kannst du eine Backstube zuweisen."
+		else:
+			baker_route = path(baker_cell, oven)
+			if baker_route.is_empty():
+				oven_report = "Ivo findet keinen Weg zu seinem Ofen. Mit F kannst du eine erreichbare Backstube zuweisen."
+			else:
+				baker_cell = oven
+				lit_oven = oven
+				baked_tonight = true
+				bread += 1
+				oven_report = "Ivo knetet Teig, wie jede Nacht zu Lebzeiten."
 	if resident_here and bed != NONE:
 		resident_route = path(resident_cell, bed)
 		if not resident_route.is_empty():
 			resident_cell = bed
 			sleeping_cell = bed
-	tell("Nacht %d. %s" % [day, "Ivo knetet Teig, wie jede Nacht zu Lebzeiten." if baked_tonight else "Der Ofen bleibt still."])
+	tell("Nacht %d. %s" % [day, oven_report])
 
 
 func _dawn() -> void:
