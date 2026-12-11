@@ -21,6 +21,7 @@ var baker_cell := BAKER_REST
 var bed := NONE
 var oven := STARTER_OVEN
 var resident_here := true
+var departure_pending := false
 var baker_here := false
 var interrupted_nights := 0
 var baked_tonight := false
@@ -61,6 +62,9 @@ func collect(player: Vector2i) -> bool:
 
 
 func set_home(cell: Vector2i) -> bool:
+	if departure_pending:
+		tell("Mara will erst ausziehen. Sobald sie gegangen ist, kannst du ihr ein neues Zuhause anbieten.")
+		return false
 	var target := item_in_room(cell, Grid.BED)
 	if target == NONE or path(resident_cell if resident_here else GATE, target).is_empty():
 		tell("Mara braucht ein erreichbares Bett in einem Raum mit Tür.")
@@ -129,7 +133,9 @@ func _nightfall() -> void:
 				bread += 1
 				oven_report = "Klopf, klopf: Ivo arbeitet am Ofen, wie jede Nacht zu Lebzeiten."
 	var sleep_report := ""
-	if resident_here and bed != NONE:
+	if departure_pending:
+		_try_departure()
+	elif resident_here and bed != NONE:
 		if item_in_room(bed, Grid.BED) == bed:
 			resident_route = path(resident_cell, bed)
 		if resident_route.is_empty():
@@ -145,7 +151,9 @@ func _dawn() -> void:
 	disturbance_night = 0
 	disturbance_bed = NONE
 	disturbance_oven = NONE
-	if resident_here and slept:
+	if departure_pending:
+		_try_departure()
+	elif resident_here and slept:
 		if baked_tonight and noisy_at(sleeping_cell):
 			disturbance_night = day
 			disturbance_bed = sleeping_cell
@@ -156,11 +164,9 @@ func _dawn() -> void:
 				2: tell("Mara: »Schon wieder Ivos Ofen. Noch ein paar solcher Nächte, dann suche ich mir ein anderes Dorf.«")
 				3: tell("Mara: »Ich brauche einen ruhigeren Schlafplatz. Morgen entscheide ich.«")
 				4:
-					resident_route = path(resident_cell, GATE)
-					resident_cell = GATE
-					resident_here = false
-					bed = NONE
-					tell("Mara ist ausgezogen. Mit E kannst du ihr später ein neues Zuhause anbieten.")
+					departure_pending = true
+					if not _try_departure():
+						tell("Mara will ausziehen, aber ihr Weg zum Dorfweg ist versperrt.")
 		else:
 			if interrupted_nights > 0:
 				tell("Mara: »Heute konnte ich endlich wieder schlafen.«")
@@ -174,7 +180,7 @@ func _dawn() -> void:
 	baked_tonight = false
 	lit_oven = NONE
 	sleeping_cell = NONE
-	if resident_here and bed != NONE:
+	if resident_here and not departure_pending and bed != NONE:
 		resident_route = path(resident_cell, SQUARE)
 		if not resident_route.is_empty():
 			resident_cell = SQUARE
@@ -187,7 +193,21 @@ func _dawn() -> void:
 			baker_cell = BAKER_REST
 
 
+func _try_departure() -> bool:
+	resident_route = path(resident_cell, GATE)
+	if resident_route.is_empty():
+		return false
+	resident_cell = GATE
+	resident_here = false
+	departure_pending = false
+	bed = NONE
+	tell("Mara ist ausgezogen. Mit E kannst du ihr später ein neues Zuhause anbieten.")
+	return true
+
+
 func describe_activity_at(cell: Vector2i) -> String:
+	if departure_pending and cell == resident_cell:
+		return "Mara will ausziehen. Beim letzten Versuch war ihr Weg zum Dorfweg versperrt."
 	if night and cell != NONE:
 		if cell == lit_oven:
 			return "Ivo backt und klopft den Teig."

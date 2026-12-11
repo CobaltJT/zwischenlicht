@@ -33,8 +33,10 @@ Mara wartet am Dorfweg auf ein Zuhause. Ivo kommt am zweiten Tag und
 benutzt nachts das vorhandene Backhaus, selbst wenn niemand Brot bestellt.
 Wer nah am benutzten Ofen schläft, kann sich gestört fühlen. Der Ofen zeigt seine Aktivität direkt auf der Karte. Das Dorfjournal
 berichtet, was Mara gehört hat; mit der Maus über dem betroffenen Bett
-oder dem benutzten Ofen lässt sich die letzte unruhige Nacht nachlesen. Bei anhaltendem Lärm zieht Mara aus; später kannst du sie
-durch Zuweisung eines neuen Zuhauses zurückholen.
+oder dem benutzten Ofen lässt sich die letzte unruhige Nacht nachlesen.
+Bei anhaltendem Lärm will Mara ausziehen. Ist der Weg versperrt, bleibt sie
+vor Ort und versucht es beim nächsten Zeitwechsel erneut. Nach dem Auszug
+kannst du sie durch Zuweisung eines neuen Zuhauses zurückholen.
 
 Du kannst Mara weiter weg unterbringen oder Ivo eine andere Backstube
 zuweisen. Es gibt keine vorgeschriebene Anordnung, und Holz lässt sich

@@ -97,6 +97,7 @@ func _run() -> void:
 	_check(scene.life.day == 2 and scene.life.baker_here, "scene brings in Ivo on the next day")
 	_test_connected_doors(scene)
 	_test_free_building(scene)
+	_test_blocked_departure(scene)
 	print("%d/%d week checks passed." % [checks - failures, checks])
 	quit(1 if failures else 0)
 
@@ -170,6 +171,47 @@ func _test_free_building(scene: Node2D) -> void:
 	scene.life.wood = 0
 	_edge_input(scene, KEY_3, Vector3i(4, 8, 0))
 	_check(not scene.grid.edges.has(Vector3i(4, 8, 0)) and "Zu wenig" in scene.status, "an unaffordable wall does not change the layout")
+
+
+func _test_blocked_departure(scene: Node2D) -> void:
+	scene.reset()
+	var close := Vector2i(11, 4)
+	var exit := Vector3i(11, 6, 0)
+	scene._build_at(Vector2i(10, 4))
+	_check(scene.life.set_home(close), "Mara can use the initially open home")
+	for i in range(4):
+		_next_day(scene.life)
+	scene._advance()
+	_check(scene.life.day == 5 and scene.life.interrupted_nights == 3 and scene.life.resident_cell == close and scene.life.baked_tonight, "on the fourth noisy night Mara is already in bed")
+	_edge_input(scene, KEY_3, exit)
+	_check(scene.grid.edges[exit] == Grid.WALL and scene.life.wood == 6, "replacing the only exit is allowed and paid for")
+	_check(scene.life.path(close, Life.GATE).is_empty() and scene.life.oven_reachable_from_rest(), "only Mara's exit is blocked")
+	scene._advance()
+	_check(scene.life.resident_here and scene.life.resident_cell == close and scene.life.bed == close and scene.life.resident_route.is_empty(), "a blocked departure must not teleport Mara or clear her home")
+	var blocked := "Mara will ausziehen"
+	_check(scene.life.events[-1].begins_with(blocked) and "versperrt" in scene.life.events[-1], "the journal distinguishes a blocked intention from a completed departure")
+	_check("versperrt" in scene.life.describe_activity_at(close), "Mara's position explains the blocked route on inspection")
+	scene._advance()
+	scene._advance()
+	var notices := 0
+	for event: String in scene.life.events:
+		if event.begins_with(blocked):
+			notices += 1
+	_check(scene.life.resident_here and scene.life.resident_cell == close and notices == 1, "Mara stays put without repeating the blocked notice each phase")
+	_edge_input(scene, KEY_4, exit)
+	scene._advance()
+	_check(not scene.life.resident_here and scene.life.resident_cell == Life.GATE and scene.life.bed == Life.NONE, "restoring the exit completes the departure at the next phase")
+	var route: Array[Vector2i] = scene.life.resident_route
+	var legal_route := route.size() > 1 and route[0] == close and route[-1] == Life.GATE
+	for i in range(1, route.size()):
+		legal_route = legal_route and scene.grid.can_step(route[i - 1], route[i])
+	_check(legal_route, "the departing resident uses the restored traversable route")
+	scene._advance()
+	var departures := 0
+	for event: String in scene.life.events:
+		if event.begins_with("Mara ist ausgezogen"):
+			departures += 1
+	_check(departures == 1 and scene.life.resident_route.is_empty(), "the move-out is recorded only once")
 
 
 func _edge_input(scene: Node2D, keycode: Key, edge: Vector3i) -> void:
