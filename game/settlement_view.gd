@@ -18,7 +18,7 @@ var player := Vector2i(7, 8)
 var chosen := Grid.BED
 var edit_tool: StringName = &""
 var rotation_steps := 0
-var show_noise := true
+var show_noise := false
 var status := ""
 var resident_visual := Vector2(Life.GATE)
 var baker_visual := Vector2(Life.BAKER_REST)
@@ -38,6 +38,7 @@ func reset() -> void:
 	chosen = Grid.BED
 	edit_tool = &""
 	rotation_steps = 0
+	show_noise = false
 	resident_visual = Vector2(life.resident_cell)
 	baker_visual = Vector2(life.baker_cell)
 	status = "Wähle einen Bauplatz. Das verlassene Backhaus steht bereits."
@@ -98,7 +99,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_G: life.collect(player)
 				KEY_E: life.set_home(grid_cell(get_local_mouse_position()))
 				KEY_F: life.set_workplace(grid_cell(get_local_mouse_position()))
-				KEY_L: show_noise = not show_noise
+				KEY_L:
+					show_noise = not show_noise
+					status = "Lärmkarte ein (L)." if show_noise else "Lärmkarte aus (L)."
 			queue_redraw()
 
 
@@ -299,7 +302,21 @@ func _draw() -> void:
 			draw_line(project(corner), project(corner + (Vector2.RIGHT if key.z == 0 else Vector2.DOWN)), color, 4, true)
 		else:
 			draw_rect(Rect2(project(Vector2(hovered)) + Vector2.ONE, TILE - 2 * Vector2.ONE), color, false, 3)
+	_draw_night_cues()
 	_draw_hud(hovered)
+
+
+func _draw_night_cues() -> void:
+	if not life.night or life.lit_oven == Life.NONE:
+		return
+	var spot := project(Vector2(life.lit_oven) + Vector2(0.5, 0.5))
+	var sound := Color("#ffd299")
+	# Show a localized source even when the optional radius view is off.
+	draw_arc(spot + Vector2(-14, -4), 8, 2.45, 3.85, 8, sound, 1.8, true)
+	draw_arc(spot + Vector2(14, -4), 8, -0.69, 0.69, 8, sound, 1.8, true)
+	if life.sleeping_cell != Life.NONE and life.noisy_at(life.sleeping_cell):
+		var bed_spot := project(Vector2(life.sleeping_cell) + Vector2(0.5, 0.5))
+		draw_string(ThemeDB.fallback_font, bed_spot + Vector2(11, -9), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, sound)
 
 
 func _draw_edge(key: Vector3i, kind: StringName, preview: bool) -> void:
@@ -392,7 +409,8 @@ func _draw_hud(hovered: Vector2i) -> void:
 		names.append("Schlafen" if use == Grid.BED else "Backen")
 	var hovered_name := ("leer" if names.is_empty() else " + ".join(names)) if grid.room_index.has(hovered) else "draußen"
 	draw_string(font, Vector2(30, 609), "Auswahl: %s    |    Räume: %d    |    Nutzung unter Maus: %s" % [choice, grid.rooms.size(), hovered_name], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, PAPER)
-	draw_string(font, Vector2(30, 635), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
+	var detail := life.describe_activity_at(hovered)
+	draw_string(font, Vector2(30, 635), status if detail.is_empty() else detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MINT)
 	draw_string(font, Vector2(30, 657), "Pfeile / WASD: Gehen    1 / 2: Vorlagen    R: Drehen    Linksklick: Bauen    Rechtsklick: Abwählen", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
 	draw_string(font, Vector2(30, 680), "3: Wand    4: Tür    5: Bett    6: Ofen    7: Kante entfernen    8: Möbel entfernen", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PAPER)
 	draw_string(font, Vector2(30, 703), "G: Holz sammeln    E: Wohnung zuweisen    F: Backstube zuweisen    Leertaste: Tageszeit    L: Lärmkarte    X: Neustart", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)

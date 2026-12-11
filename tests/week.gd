@@ -27,8 +27,14 @@ func _run() -> void:
 	village.advance()
 	_check(village.night and village.baked_tonight and village.bread == 1, "Ivo bakes at night without demand")
 	_check(village.resident_cell == close and village.baker_cell == Life.STARTER_OVEN, "both villagers take their actual routes")
+	_check("klopft" in village.describe_activity_at(Life.STARTER_OVEN), "the used oven explains its current activity on inspection")
+	_check("Ivos Klopfen" in village.describe_activity_at(close), "the occupied bed links the disturbance to Ivo at night")
+	_check(village.describe_activity_at(Vector2i.ZERO).is_empty(), "unrelated tiles do not present false clues")
 	village.advance()
 	_check(village.interrupted_nights == 1, "a nearby occupied bedroom gets disturbed")
+	_check("Ivos Klopfen" in village.events[-1], "the first dawn report names the source without the noise overlay")
+	_check(village.disturbance_night == 2 and village.disturbance_bed == close and village.disturbance_oven == Life.STARTER_OVEN, "the morning keeps the last actual source and bed")
+	_check("Nacht 2" in village.describe_activity_at(close) and "Von diesem Ofen" in village.describe_activity_at(Life.STARTER_OVEN), "both cells explain the previous night's disturbance")
 	_check(village.resident_cell == Life.SQUARE and village.baker_cell == Life.BAKER_REST, "Mara goes to the square by day while Ivo rests")
 	_next_day(village)
 	_check(village.interrupted_nights == 2 and "anderes Dorf" in village.events[-1], "the second noisy night has a clear warning")
@@ -39,6 +45,7 @@ func _run() -> void:
 	_check(village.set_home(Vector2i(3, 7)) and village.resident_here, "a new assignment can bring Mara back")
 	_next_day(village)
 	_check(village.interrupted_nights == 0 and village.bread == 5, "a distant bedroom solves the issue while the old oven keeps baking")
+	_check(village.disturbance_night == 0 and village.describe_activity_at(Life.STARTER_OVEN).is_empty(), "a quiet morning does not label the oven as a current disturbance")
 	_next_day(village)
 	_check(village.day == 8 and "Beide wohnen im Dorf" in village.first_week, "the seven-day result is recorded")
 	_next_day(village)
@@ -57,12 +64,22 @@ func _run() -> void:
 	_check(second.noisy_at(close) and second.lit_oven == Life.STARTER_OVEN, "reassignment does not rewrite a night that has already started")
 	second.advance()
 	_check(second.interrupted_nights == 3, "Mara still hears the oven that was actually in use")
+	_check(second.disturbance_oven == Life.STARTER_OVEN and second.describe_activity_at(Vector2i(12, 8)).is_empty(), "changing assignments overnight cannot mislabel the source on the map")
 	_next_day(second)
 	_check(second.bed == close and second.interrupted_nights == 0 and second.bread == 4, "moving the work site solves the conflict without moving the home")
 
 	var scene = Village.instantiate()
 	root.add_child(scene)
 	current_scene = scene
+
+	_check(not scene.show_noise, "the optional overlay is off by default")
+	var overlay := InputEventKey.new()
+	overlay.physical_keycode = KEY_L
+	overlay.pressed = true
+	scene._unhandled_input(overlay)
+	_check(scene.show_noise, "the overlay remains available with L")
+	scene._unhandled_input(overlay)
+	_check(not scene.show_noise, "the overlay can be hidden again")
 	scene._build_at(Vector2i(10, 4))
 	_check(scene.grid.uses_at(close) == [Grid.BED] and scene.life.wood == 7, "the running scene charges wood for construction")
 	scene.life.wood = 0

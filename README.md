@@ -24,15 +24,16 @@ die Pfeiltasten den Bildschirmrichtungen. Niedrige Wände lassen Räume einsehba
 | F über einem Raum mit Ofen | Ivo für die nächste Nacht eine Backstube zuweisen |
 | G am Holzstapel links oben | 4 Holz sammeln; der Vorrat dort ist unbegrenzt |
 | Leertaste | Zur Nacht oder zum nächsten Morgen wechseln |
-| L | Anzeige des nächtlichen Lärmbereichs ein-/ausschalten |
+| L | Lärmkarte ein-/ausschalten (standardmäßig aus) |
 | X | Neustart |
 
 ## Erste Woche
 
 Mara wartet am Dorfweg auf ein Zuhause. Ivo kommt am zweiten Tag und
 benutzt nachts das vorhandene Backhaus, selbst wenn niemand Brot bestellt.
-Wer nah am benutzten Ofen schläft, kann sich gestört fühlen. Das Dorfjournal
-berichtet warum. Bei anhaltendem Lärm zieht Mara aus; später kannst du sie
+Wer nah am benutzten Ofen schläft, kann sich gestört fühlen. Der Ofen zeigt seine Aktivität direkt auf der Karte. Das Dorfjournal
+berichtet, was Mara gehört hat; mit der Maus über dem betroffenen Bett
+oder dem benutzten Ofen lässt sich die letzte unruhige Nacht nachlesen. Bei anhaltendem Lärm zieht Mara aus; später kannst du sie
 durch Zuweisung eines neuen Zuhauses zurückholen.
 
 Du kannst Mara weiter weg unterbringen oder Ivo eine andere Backstube

@@ -32,6 +32,24 @@ umständlich oder ungewöhnlich gebaut sein. Holz bleibt nachsammelbar.
   erhalten Karte, Bewohner, Zuweisungen und Zeitstand. Ein Ende-zu-Ende-Test
   prüft den Ablauf; danach bleibt der Weiler offen.
 
+## Kurzer Spieltest: Erste Nacht
+
+Die Lärmkarte startet ausgeschaltet. Direkt am benutzten Ofen und am
+betroffenen Bett gibt es Hinweise, die am nächsten Morgen im Journal
+und beim Überfahren der Zellen nachvollziehbar bleiben. Die Rückmeldung
+bezieht sich auf den tatsächlich genutzten Ofen, nicht auf eine spätere
+Zuweisung. Der Lärm selbst funktioniert unverändert.
+
+Für einen Test ohne Vorwissen nur sagen: „Gib Mara ein Zuhause und
+beobachte die ersten Nächte.“ Nicht vorwegnehmen, welche Räume sich
+stören. Wenn die erste Unterkunft ruhig ist, kann ein separater
+Testdurchlauf mit nahe gelegenem Bett die Konfliktsituation prüfen;
+freiwillige ruhige Platzierung ist kein Fehler. Nach einer gestörten Nacht
+fragen, was Mara geweckt hat und was sich ändern lässt, damit Ivo weiter
+backt. Direkte Hinweise im Spiel und freiwillige Nutzung der Lärmkarte
+getrennt notieren. Die Hinweise sind implementiert; ob neue Spieler sie
+verstehen, ist noch offen.
+
 ## Möglicher Ausbau: Räume über den Tag teilen
 
 Statt Fraktionszonen einzuführen, können Tätigkeiten Zeitfenster haben.

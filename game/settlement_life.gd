@@ -26,6 +26,10 @@ var interrupted_nights := 0
 var baked_tonight := false
 var lit_oven := NONE
 var sleeping_cell := NONE
+# The last disturbed night is a snapshot, not an inference from the current assignments.
+var disturbance_night := 0
+var disturbance_bed := NONE
+var disturbance_oven := NONE
 var bread := 0
 var first_week := ""
 var events: Array[String] = []
@@ -123,7 +127,7 @@ func _nightfall() -> void:
 				lit_oven = oven
 				baked_tonight = true
 				bread += 1
-				oven_report = "Ivo knetet Teig, wie jede Nacht zu Lebzeiten."
+				oven_report = "Klopf, klopf: Ivo arbeitet am Ofen, wie jede Nacht zu Lebzeiten."
 	var sleep_report := ""
 	if resident_here and bed != NONE:
 		if item_in_room(bed, Grid.BED) == bed:
@@ -138,12 +142,18 @@ func _nightfall() -> void:
 
 func _dawn() -> void:
 	var slept := sleeping_cell != NONE
+	disturbance_night = 0
+	disturbance_bed = NONE
+	disturbance_oven = NONE
 	if resident_here and slept:
 		if baked_tonight and noisy_at(sleeping_cell):
+			disturbance_night = day
+			disturbance_bed = sleeping_cell
+			disturbance_oven = lit_oven
 			interrupted_nights += 1
 			match interrupted_nights:
-				1: tell("Mara: »Der Ofen hat mich wach gehalten.«")
-				2: tell("Mara: »Noch ein paar solcher Nächte, dann suche ich mir ein anderes Dorf.«")
+				1: tell("Mara: »Ivos Klopfen war bis zu meinem Bett zu hören. Ich bin davon wach geworden.«")
+				2: tell("Mara: »Schon wieder Ivos Ofen. Noch ein paar solcher Nächte, dann suche ich mir ein anderes Dorf.«")
 				3: tell("Mara: »Ich brauche einen ruhigeren Schlafplatz. Morgen entscheide ich.«")
 				4:
 					resident_route = path(resident_cell, GATE)
@@ -175,6 +185,20 @@ func _dawn() -> void:
 		baker_route = path(baker_cell, BAKER_REST)
 		if not baker_route.is_empty():
 			baker_cell = BAKER_REST
+
+
+func describe_activity_at(cell: Vector2i) -> String:
+	if night and cell != NONE:
+		if cell == lit_oven:
+			return "Ivo backt und klopft den Teig."
+		if cell == sleeping_cell:
+			return "Mara hört Ivos Klopfen am Bett." if noisy_at(cell) else "Mara schläft hier."
+	if disturbance_night > 0:
+		if cell == disturbance_oven:
+			return "Nacht %d: Von diesem Ofen kam der Lärm." % disturbance_night
+		if cell == disturbance_bed:
+			return "Nacht %d: Hier hat Ivos Klopfen Mara geweckt." % disturbance_night
+	return ""
 
 
 func noisy_at(cell: Vector2i) -> bool:
